@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { AppShell, Burger, Button, Group, NavLink, ScrollArea, Text, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 
@@ -23,14 +23,21 @@ function NavigationIcon({ name }) {
 }
 
 export default function AppLayout({ children, title }) {
-    const [opened, { toggle }] = useDisclosure();
+    const [opened, { toggle, close }] = useDisclosure();
     const { auth } = usePage().props;
-    const isActive = (href) => window.location.pathname === href;
-    const navigation = <>{links.filter(([, , , permission]) => auth.user?.is_admin || permission === null || auth.user?.permissions?.includes(permission)).map(([href, label, icon]) => <NavLink key={href} href={href} component="a" label={label} leftSection={<NavigationIcon name={icon} />} active={isActive(href)} variant="light" />)}</>;
+    const path = usePage().url.split('?')[0];
+    const isActive = (href) => {
+        if (href === '/') return path === '/';
+        if (href === '/orders') return path === '/orders';
+        if (href === '/orders/history') return path === href || /^\/orders\/[^/]+/.test(path);
+        if (href === '/debt-payments') return path === href || path === '/paid-debts' || path.startsWith('/debts/');
+        return path === href || path.startsWith(`${href}/`);
+    };
+    const navigation = <>{links.filter(([, , , permission]) => auth.user?.is_admin || permission === null || auth.user?.permissions?.includes(permission)).map(([href, label, icon]) => <NavLink key={href} href={href} component={Link} onClick={close} label={label} leftSection={<NavigationIcon name={icon} />} active={isActive(href)} variant="light" />)}</>;
 
     return <AppShell header={{ height: 62 }} navbar={{ width: 248, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
-        <AppShell.Header><Group h="100%" px="md" justify="space-between"><Group><Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" /><Title order={3}>Учёт</Title><Text c="dimmed" visibleFrom="sm">{title}</Text></Group><Group gap="sm"><Text size="sm" visibleFrom="sm">{auth.user?.name}</Text><Button variant="subtle" color="gray" size="xs" onClick={() => router.post('/logout')}>Выйти</Button></Group></Group></AppShell.Header>
-        <AppShell.Navbar p="md"><AppShell.Section><Title order={5} c="dimmed" tt="uppercase" size="xs" mb="sm">Рабочее место</Title></AppShell.Section><AppShell.Section component={ScrollArea} grow>{navigation}</AppShell.Section><AppShell.Section>{auth.user?.is_admin && <NavLink href="/roles" component="a" label="Роли и права" leftSection={<NavigationIcon name="users" />} active={window.location.pathname.startsWith('/roles')} variant="light" />}{auth.user?.is_admin && <NavLink href="/users" component="a" label="Пользователи" leftSection={<NavigationIcon name="users" />} active={window.location.pathname.startsWith('/users')} variant="light" />}{auth.user?.is_admin && <NavLink href="/activity-log" component="a" label="Журнал действий" leftSection={<NavigationIcon name="history" />} active={window.location.pathname === '/activity-log' || window.location.pathname.startsWith('/activity-log/')} variant="light" />}<Text size="xs" c="dimmed" mt="sm" px="md">Роль: {auth.user?.roles?.map(role => ({ administrator: 'Администратор', manager: 'Менеджер', warehouse: 'Кладовщик', applicant: 'Заявщик' })[role] || role).join(', ')}</Text></AppShell.Section></AppShell.Navbar>
+        <AppShell.Header><Group h="100%" px="md" justify="space-between"><Group><Burger aria-label={opened ? "Закрыть меню" : "Открыть меню"} aria-expanded={opened} opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" /><Title order={3}>Учёт</Title><Text c="dimmed" visibleFrom="sm">{title}</Text></Group><Group gap="sm"><Text size="sm" visibleFrom="sm">{auth.user?.name}</Text><Button variant="subtle" color="gray" size="xs" onClick={() => router.post('/logout')}>Выйти</Button></Group></Group></AppShell.Header>
+        <AppShell.Navbar p="md"><AppShell.Section><Title order={5} c="dimmed" tt="uppercase" size="xs" mb="sm">Рабочее место</Title></AppShell.Section><AppShell.Section component={ScrollArea} grow>{navigation}</AppShell.Section><AppShell.Section>{auth.user?.is_admin && <NavLink href="/roles" component={Link} onClick={close} label="Роли и права" leftSection={<NavigationIcon name="users" />} active={isActive('/roles')} variant="light" />}{auth.user?.is_admin && <NavLink href="/users" component={Link} onClick={close} label="Пользователи" leftSection={<NavigationIcon name="users" />} active={isActive('/users')} variant="light" />}{auth.user?.is_admin && <NavLink href="/activity-log" component={Link} onClick={close} label="Журнал действий" leftSection={<NavigationIcon name="history" />} active={isActive('/activity-log')} variant="light" />}<Text size="xs" c="dimmed" mt="sm" px="md">Роль: {auth.user?.roles?.map(role => ({ administrator: 'Администратор', manager: 'Менеджер', warehouse: 'Кладовщик', applicant: 'Заявщик' })[role] || role).join(', ')}</Text></AppShell.Section></AppShell.Navbar>
         <AppShell.Main>{children}</AppShell.Main>
     </AppShell>;
 }

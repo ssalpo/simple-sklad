@@ -1,4 +1,4 @@
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 import { MantineProvider, createTheme } from '@mantine/core';
 import { createRoot } from 'react-dom/client';
 
@@ -21,4 +21,17 @@ createInertiaApp({
         );
     },
     title: (title) => (title ? `${title} — Учёт` : 'Учёт'),
+});
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch((error) => {
+            console.error('Не удалось зарегистрировать service worker:', error);
+        });
+    });
+}
+
+router.on('networkError', (event) => {
+    event.preventDefault();
+    window.alert('Не удалось связаться с сервером. Проверьте подключение и повторите попытку.');
 });

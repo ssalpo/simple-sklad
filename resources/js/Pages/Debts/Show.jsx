@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import DebtPaymentForm from '../../Components/DebtPaymentForm';
 import { Alert, Button, Card, Group, Modal, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
@@ -17,7 +17,7 @@ export default function Show({ order }) {
     });
 
     return <AppLayout title="Карточка долга"><Stack>
-        <Group justify="space-between"><div><Title order={2}>Долг по заявке {order.number}</Title><Text>{order.client.name} · {order.client.phone}</Text></div><Group><Button component="a" href="/paid-debts" variant="light">Погашенные клиенты</Button><Button component="a" href={`/orders/${order.id}`}>Открыть заявку</Button></Group></Group>
+        <Group justify="space-between"><div><Title order={2}>Долг по заявке {order.number}</Title><Text>{order.client.name} · {order.client.phone}</Text></div><Group><Button component={Link} href="/paid-debts" variant="light">Погашенные клиенты</Button><Button component={Link} href={`/orders/${order.id}`}>Открыть заявку</Button></Group></Group>
         <SimpleGrid cols={{ base: 1, sm: 3 }}>{[['Сумма заявки', order.total_amount], ['Оплачено', order.paid_amount], ['Остаток долга', order.debt_amount]].map(([label, value]) => <Card withBorder key={label}><Text c="dimmed">{label}</Text><Title order={3}>{value} {order.currency}</Title></Card>)}</SimpleGrid>
         {Number(order.refund_due) > 0 && <Alert color="orange">К возврату клиенту: {order.refund_due} {order.currency}</Alert>}
         {errors.payment && <Alert color="red">{errors.payment}</Alert>}
