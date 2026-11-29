@@ -1,0 +1,12 @@
+@import '@mantine/core/styles.css';
+
+html,
+body,
+#app {
+    min-height: 100%;
+}
+
+body {
+    margin: 0;
+    background: #f7f8fa;
+}

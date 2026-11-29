@@ -1,0 +1,81 @@
+import OrderStatus from '../../Components/OrderStatus';
+import { useForm } from '@inertiajs/react';
+import AppLayout from '../../Layouts/AppLayout';
+import { ActionIcon, Badge, Button, Card, Divider, Grid, Group, NumberInput, Select, SimpleGrid, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core';
+import { useMemo, useState } from 'react';
+
+export default function Orders({ orders, clients, products }) {
+    const [cart, setCart] = useState([]);
+    const [barcode, setBarcode] = useState('');
+    const [scanMessage, setScanMessage] = useState(null);
+    const { data, setData, post, transform, processing, errors, clearErrors } = useForm({ client_id: '', paid_amount: 0, note: '', items: [] });
+    const total = useMemo(() => cart.reduce((sum, item) => sum + Number(item.quantity) * Number(item.unit_price), 0), [cart]);
+    const add = (productId) => { const product = products.find(p => String(p.id) === String(productId)); if (!product || cart.some(i => i.product_id === product.id)) return; clearErrors(); setCart([...cart, { product_id: product.id, name: product.name, unit: product.unit, stock: Number(product.stock_quantity), quantity: 1, unit_price: Number(product.sale_price) }]); };
+    const update = (index, key, value) => { clearErrors(`items.${index}.${key}`); setCart(cart.map((item, current) => current === index ? { ...item, [key]: value } : item)); };
+    const scan = () => {
+        const code = barcode.trim();
+        if (!code) return;
+        const product = products.find(item => item.barcode === code);
+        const existing = product && cart.find(item => item.product_id === product.id);
+        if (!product) {
+            setScanMessage({ error: true, text: `Товар со штрихкодом ${code} не найден среди доступных остатков.` });
+        } else if ((existing ? Number(existing.quantity) : 0) + 1 > Number(product.stock_quantity)) {
+            setScanMessage({ error: true, text: `Недостаточно товара «${product.name}» на складе. В наличии: ${product.stock_quantity} ${product.unit}.` });
+        } else {
+            clearErrors();
+            setCart(current => existing
+                ? current.map(item => item.product_id === product.id ? { ...item, quantity: Math.round((Number(item.quantity) + 1) * 1000) / 1000 } : item)
+                : [...current, { product_id: product.id, name: product.name, unit: product.unit, stock: Number(product.stock_quantity), quantity: 1, unit_price: Number(product.sale_price) }]);
+            setScanMessage({ error: false, text: `Добавлен товар: ${product.name}` });
+        }
+        setBarcode('');
+    };
+    const submit = (event) => {
+        event.preventDefault();
+        transform(values => ({
+            ...values,
+            items: cart.map(({ product_id, quantity, unit_price }) => ({ product_id, quantity, unit_price })),
+        }));
+        post('/orders', {
+            onSuccess: () => setCart([]),
+        });
+    };
+
+    return <AppLayout title="Продажи"><Stack gap="lg"><div><Title order={2}>Продажи</Title><Text c="dimmed">Оформите выдачу товара, оплату или долг клиента</Text></div>
+        <Card withBorder radius="md" p={{ base: 'sm', sm: 'md' }}>
+            <form onSubmit={submit}>
+                <Stack gap="sm">
+                    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                        <Select searchable label="Клиент" placeholder="Выберите клиента" data={clients.map(c => ({ value: String(c.id), label: `${c.name}${c.phone ? ` · ${c.phone}` : ''}` }))} value={data.client_id} error={errors.client_id} onChange={value => { setData('client_id', value); clearErrors('client_id'); }} />
+                        <Select searchable label="Добавить товар" placeholder="Выберите товар из остатков" data={products.map(p => ({ value: String(p.id), label: `${p.name} · ${p.stock_quantity} ${p.unit} · ${p.sale_price} TJS` }))} onChange={add} value={null} error={errors.items} />
+                    </SimpleGrid>
+                    <TextInput label="Штрихкод" placeholder="Нажмите сюда и отсканируйте товар" description="Сканер должен передавать Enter после штрихкода. Повторное сканирование добавит одну единицу." value={barcode} onChange={event => setBarcode(event.currentTarget.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); scan(); } }} autoComplete="off" />
+                    {scanMessage && <Text role="status" size="sm" c={scanMessage.error ? 'red' : 'green'}>{scanMessage.text}</Text>}
+                    <Divider label="Корзина" labelPosition="left" />
+                    {cart.length ? cart.map((item, index) => <Card key={item.product_id} withBorder p="xs" radius="sm" bg={index % 2 === 0 ? 'blue.0' : 'gray.0'}>
+                        <Grid gutter="xs" align="center">
+                            <Grid.Col span={{ base: 12, md: 5 }}>
+                                <Group justify="space-between" wrap="nowrap" align="flex-start">
+                                    <div><Text fw={500} size="sm" style={{ overflowWrap: 'anywhere' }}>{item.name}</Text><Text size="xs" c="dimmed">В наличии: {item.stock} {item.unit}</Text>{errors[`items.${index}.product_id`] && <Text size="xs" c="red">{errors[`items.${index}.product_id`]}</Text>}</div>
+                                    <ActionIcon hiddenFrom="md" type="button" color="red" variant="subtle" aria-label={`Удалить ${item.name}`} onClick={() => { clearErrors(); setCart(cart.filter((_, current) => current !== index)); }}>×</ActionIcon>
+                                </Group>
+                            </Grid.Col>
+                            <Grid.Col span={{ base: 4, md: 2 }}><NumberInput size="xs" label="Количество" min={0.001} max={item.stock} decimalScale={3} value={item.quantity} error={errors[`items.${index}.quantity`]} onChange={value => update(index, 'quantity', value)} /></Grid.Col>
+                            <Grid.Col span={{ base: 4, md: 2 }}><NumberInput size="xs" label="Цена" min={0} value={item.unit_price} error={errors[`items.${index}.unit_price`]} onChange={value => update(index, 'unit_price', value)} /></Grid.Col>
+                            <Grid.Col span={{ base: 4, md: 2 }}><Text size="xs" fw={500}>Сумма</Text><Text fw={600} size="sm" mt={4}>{(Number(item.quantity) * Number(item.unit_price)).toFixed(2)} TJS</Text></Grid.Col>
+                            <Grid.Col span={1} visibleFrom="md"><ActionIcon type="button" color="red" variant="subtle" aria-label={`Удалить ${item.name}`} onClick={() => { clearErrors(); setCart(cart.filter((_, current) => current !== index)); }}>×</ActionIcon></Grid.Col>
+                        </Grid>
+                    </Card>) : <Text c="dimmed" size="sm" ta="center" py="xs">Добавьте товар, чтобы начать продажу.</Text>}
+                    <Textarea label="Комментарий" placeholder="Например, доставка завтра" minRows={2} value={data.note} error={errors.note} onChange={e => { setData('note', e.currentTarget.value); clearErrors('note'); }} />
+                    <Divider />
+                    <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="sm" verticalSpacing="xs">
+                        <NumberInput label="Получено сейчас" min={0} max={total} value={data.paid_amount} error={errors.paid_amount} onChange={value => { setData('paid_amount', value); clearErrors('paid_amount'); }} />
+                        <Group justify="space-between" align="center"><Text size="sm" c="dimmed">Сумма продажи</Text><Text fw={700}>{total.toFixed(2)} TJS</Text></Group>
+                        <Group justify="space-between" align="center"><Text size="sm" c="orange">Остаток в долг</Text><Text fw={700} c="orange">{Math.max(0, total - Number(data.paid_amount || 0)).toFixed(2)} TJS</Text></Group>
+                    </SimpleGrid>
+                    <Button type="submit" disabled={!cart.length || !data.client_id} loading={processing}>Оформить продажу</Button>
+                </Stack>
+            </form>
+        </Card>
+        <Card withBorder radius="md" p="lg"><Group justify="space-between" mb="md"><Title order={4}>История продаж</Title><Badge variant="light">{orders.length} записей</Badge></Group><Table.ScrollContainer minWidth={850}><Table verticalSpacing="sm"><Table.Thead><Table.Tr><Table.Th>№</Table.Th><Table.Th>Статус заявки</Table.Th><Table.Th>Клиент</Table.Th><Table.Th>Сумма</Table.Th><Table.Th>Оплата</Table.Th><Table.Th>Долг</Table.Th><Table.Th>Дата и время</Table.Th></Table.Tr></Table.Thead><Table.Tbody>{orders.map(order=><Table.Tr key={order.id}><Table.Td fw={600}><a href={`/orders/${order.id}`}>{order.number}</a></Table.Td><Table.Td><OrderStatus status={order.status} /></Table.Td><Table.Td>{order.client.name}</Table.Td><Table.Td>{order.total_amount} TJS</Table.Td><Table.Td>{order.paid_amount}</Table.Td><Table.Td><Badge color={Number(order.debt_amount) ? 'orange' : 'green'} variant="light">{order.debt_amount}</Badge></Table.Td><Table.Td>{new Date(order.created_at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</Table.Td></Table.Tr>)}</Table.Tbody></Table></Table.ScrollContainer></Card></Stack></AppLayout>;
+}
