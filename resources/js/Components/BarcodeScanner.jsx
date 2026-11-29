@@ -56,7 +56,10 @@ export default function BarcodeScanner({ opened, onClose, onScan }) {
         <Stack>
             <Text size="sm" c="dimmed">Наведите камеру на штрихкод и удерживайте телефон неподвижно.</Text>
             {error && <Alert color="red">{error}</Alert>}
-            <video ref={setVideo} autoPlay muted playsInline style={{ display: 'block', width: '100%', maxHeight: '55vh', background: '#111', borderRadius: 8, objectFit: 'contain' }} />
+            <div style={{ position: 'relative', height: 'min(180px, 30vh)', overflow: 'hidden', borderRadius: 8, background: '#111' }}>
+                <video ref={setVideo} autoPlay muted playsInline style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
+                <div aria-hidden="true" style={{ position: 'absolute', inset: '25% 10%', border: '2px solid white', borderRadius: 8, boxShadow: '0 0 0 999px rgba(0, 0, 0, 0.25)', pointerEvents: 'none' }} />
+            </div>
             {error && <Button variant="light" onClick={() => setAttempt(value => value + 1)}>Попробовать снова</Button>}
             <Button variant="default" onClick={onClose}>Закрыть</Button>
         </Stack>
