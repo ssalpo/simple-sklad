@@ -1,15 +1,27 @@
 import OrderStatus from '../../Components/OrderStatus';
 import BarcodeScanner from '../../Components/BarcodeScanner';
-import { Link, useForm } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
-import { ActionIcon, Badge, Box, Button, Card, Divider, Grid, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Badge, Box, Button, Card, Divider, Grid, Group, Modal, NumberInput, Pagination, Select, SimpleGrid, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core';
 import { useMemo, useState } from 'react';
+
+function PickerIcon({ name }) {
+    const paths = {
+        scan: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9v6M11 9v6M14 9v6M17 9v6',
+        add: 'M12 5v14M5 12h14',
+        close: 'M6 6l12 12M18 6 6 18',
+        delete: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+    };
+    return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
+}
 
 export default function Orders({ orders, clients, products }) {
     const [cart, setCart] = useState([]);
     const [barcode, setBarcode] = useState('');
     const [productPickerOpened, setProductPickerOpened] = useState(false);
     const [productSearch, setProductSearch] = useState('');
+    const [selectedProductId, setSelectedProductId] = useState(null);
+    const [selectedQuantity, setSelectedQuantity] = useState(1);
     const [scannerOpened, setScannerOpened] = useState(false);
     const [scanMessage, setScanMessage] = useState(null);
     const { data, setData, post, transform, processing, errors, clearErrors } = useForm({ client_id: '', paid_amount: 0, note: '', items: [] });
@@ -18,7 +30,7 @@ export default function Orders({ orders, clients, products }) {
         return query ? products.filter(product => [product.name, product.sku, product.barcode].some(value => String(value || '').toLocaleLowerCase().includes(query))) : products;
     }, [products, productSearch]);
     const total = useMemo(() => cart.reduce((sum, item) => sum + Number(item.quantity) * Number(item.unit_price), 0), [cart]);
-    const add = (productId) => { const product = products.find(p => String(p.id) === String(productId)); if (!product || cart.some(i => i.product_id === product.id)) return; clearErrors(); setCart([...cart, { product_id: product.id, name: product.name, unit: product.unit, stock: Number(product.stock_quantity), quantity: 1, unit_price: Number(product.sale_price) }]); };
+    const add = (productId, quantity = 1) => { const product = products.find(p => String(p.id) === String(productId)); if (!product || cart.some(i => i.product_id === product.id)) return; clearErrors(); setCart([...cart, { product_id: product.id, name: product.name, unit: product.unit, stock: Number(product.stock_quantity), quantity: Number(quantity), unit_price: Number(product.sale_price) }]); };
     const update = (index, key, value) => { clearErrors(`items.${index}.${key}`); setCart(cart.map((item, current) => current === index ? { ...item, [key]: value } : item)); };
     const scan = (scannedBarcode) => {
         const code = scannedBarcode.trim();
@@ -55,7 +67,7 @@ export default function Orders({ orders, clients, products }) {
                 <Stack gap="sm">
                     <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
                         <Select searchable label="Клиент" placeholder="Выберите клиента" data={clients.map(c => ({ value: String(c.id), label: `${c.name}${c.phone ? ` · ${c.phone}` : ''}` }))} value={data.client_id} error={errors.client_id} onChange={value => { setData('client_id', value); clearErrors('client_id'); }} />
-                        <Box visibleFrom="sm"><Select searchable label="Добавить товар" placeholder="Выберите товар из остатков" data={products.map(p => ({ value: String(p.id), label: `${p.name} · ${p.stock_quantity} ${p.unit} · ${p.sale_price} TJS` }))} onChange={add} value={null} error={errors.items} /></Box>
+                        <Box visibleFrom="sm"><Select searchable label="Добавить товар" placeholder="Выберите товар из остатков" data={products.map(p => ({ value: String(p.id), label: `${p.name} · ${p.stock_quantity} ${p.unit} · ${p.sale_price} TJS` }))} onChange={value => add(value)} value={null} error={errors.items} /></Box>
                         <Box hiddenFrom="sm"><Text size="sm" fw={500} mb={4}>Добавить товар</Text><Button type="button" variant="default" fullWidth onClick={() => setProductPickerOpened(true)}>Выбрать товары из остатков</Button>{errors.items && <Text size="xs" c="red" mt={4}>{errors.items}</Text>}</Box>
                     </SimpleGrid>
                     <TextInput label="Штрихкод" placeholder="Нажмите сюда и отсканируйте товар" description="Сканер должен передавать Enter после штрихкода. Повторное сканирование добавит одну единицу." value={barcode} onChange={event => setBarcode(event.currentTarget.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); scan(barcode); } }} autoComplete="off" />
@@ -86,27 +98,51 @@ export default function Orders({ orders, clients, products }) {
                 </Stack>
             </form>
         </Card>
-        <Modal opened={productPickerOpened} onClose={() => { setProductPickerOpened(false); setProductSearch(''); }} title="Выбор товаров" fullScreen hiddenFrom="sm" closeButtonProps={{ 'data-autofocus': true }}>
-            <Stack gap="sm">
-                <TextInput label="Поиск товара" placeholder="Название, артикул или штрихкод" value={productSearch} onChange={event => setProductSearch(event.currentTarget.value)} />
-                <Button type="button" variant="light" onClick={() => { setScanMessage(null); setScannerOpened(true); }}>Сканировать штрихкод камерой</Button>
+        <Modal opened={productPickerOpened} onClose={() => { setProductPickerOpened(false); setProductSearch(''); setSelectedProductId(null); }} title="Выбор товаров" fullScreen hiddenFrom="sm" closeButtonProps={{ 'data-autofocus': true }}>
+            <Stack gap="xs">
+                <TextInput label="Поиск товара" placeholder="Название, артикул или штрихкод" value={productSearch} onChange={event => setProductSearch(event.currentTarget.value)} rightSectionWidth={48} rightSection={<ActionIcon type="button" size="lg" variant="subtle" aria-label="Сканировать штрихкод камерой" title="Сканировать штрихкод камерой" onClick={() => { setScanMessage(null); setScannerOpened(true); }}><PickerIcon name="scan" /></ActionIcon>} />
                 {scanMessage && <Text role="status" size="sm" c={scanMessage.error ? 'red' : 'green'}>{scanMessage.text}</Text>}
-                <Text size="sm" c="dimmed">Найдено: {filteredProducts.length}</Text>
+                <Text size="xs" c="dimmed">Найдено: {filteredProducts.length} · значок справа — сканер</Text>
                 {filteredProducts.map(product => {
-                    const isAdded = cart.some(item => item.product_id === product.id);
-                    return <Card key={product.id} withBorder p="sm" radius="sm">
-                        <Group justify="space-between" wrap="nowrap" align="center">
-                            <div style={{ minWidth: 0 }}><Text fw={500} size="sm" style={{ overflowWrap: 'anywhere' }}>{product.name}</Text><Text size="xs" c="dimmed">В наличии: {product.stock_quantity} {product.unit}</Text><Text size="sm" fw={600}>{product.sale_price} TJS</Text></div>
-                            <Button type="button" size="xs" variant={isAdded ? 'light' : 'filled'} disabled={isAdded} onClick={() => add(product.id)}>{isAdded ? 'В корзине' : 'Добавить'}</Button>
+                    const cartItem = cart.find(item => item.product_id === product.id);
+                    const isAdded = Boolean(cartItem);
+                    const isSelected = selectedProductId === product.id;
+                    const quantity = Number(selectedQuantity);
+                    const isQuantityValid = selectedQuantity !== '' && Number.isFinite(quantity) && quantity >= 0.001 && quantity <= Number(product.stock_quantity);
+                    return <Card key={product.id} withBorder p="xs" radius="sm">
+                        <Group justify="space-between" gap="xs" wrap="nowrap" align="center">
+                            <div style={{ minWidth: 0 }}><Text fw={500} size="sm" style={{ overflowWrap: 'anywhere' }}>{product.name}</Text><Text size="xs" c="dimmed">Остаток: {product.stock_quantity} {product.unit} · <Text span fw={600} c="dark">{product.sale_price} TJS</Text></Text></div>
+                            {isAdded ? <ActionIcon type="button" size="lg" color="red" variant="light" aria-label={`Удалить ${product.name} из корзины`} title="Удалить из корзины" onClick={() => { clearErrors(); setScanMessage(null); setCart(current => current.filter(item => item.product_id !== product.id)); }}><PickerIcon name="delete" /></ActionIcon> : <ActionIcon type="button" size="lg" variant={isSelected ? 'light' : 'filled'} aria-label={`${isSelected ? 'Отменить выбор' : 'Выбрать'} ${product.name}`} title={isSelected ? 'Отменить выбор' : 'Выбрать товар'} onClick={() => { setSelectedProductId(isSelected ? null : product.id); setSelectedQuantity(Math.min(1, Number(product.stock_quantity))); }}><PickerIcon name={isSelected ? 'close' : 'add'} /></ActionIcon>}
                         </Group>
+                        {isAdded && <Group mt="xs" gap="xs" wrap="nowrap"><Text size="sm" fw={500}>В корзине, {product.unit}</Text><NumberInput size="sm" w={110} aria-label={`Количество в корзине: ${product.name}, ${product.unit}`} min={0.001} max={Number(product.stock_quantity)} decimalScale={3} value={cartItem.quantity} onChange={value => { clearErrors(); setCart(current => current.map(item => item.product_id === product.id ? { ...item, quantity: value } : item)); }} onBlur={() => { setCart(current => current.map(item => item.product_id === product.id ? { ...item, quantity: Math.min(Number(product.stock_quantity), Math.max(0.001, Number(item.quantity) || 0.001)) } : item)); }} /></Group>}
+                        {isSelected && <Group mt="xs" gap="xs" align="flex-end" wrap="nowrap">
+                            <NumberInput size="sm" label={`Количество, ${product.unit}`} min={0.001} max={Number(product.stock_quantity)} decimalScale={3} value={selectedQuantity} onChange={setSelectedQuantity} style={{ flex: 1, minWidth: 0 }} />
+                            <Button type="button" size="sm" disabled={!isQuantityValid} onClick={() => { add(product.id, quantity); setSelectedProductId(null); }}>В корзину</Button>
+                        </Group>}
                     </Card>;
                 })}
                 {!filteredProducts.length && <Text c="dimmed" size="sm" ta="center" py="md">Товары не найдены.</Text>}
                 <Box style={{ position: 'sticky', bottom: 0, zIndex: 1, background: 'var(--mantine-color-body)', paddingTop: 'var(--mantine-spacing-sm)', paddingBottom: 'max(var(--mantine-spacing-sm), env(safe-area-inset-bottom))' }}>
-                    <Button type="button" variant="default" fullWidth onClick={() => { setProductPickerOpened(false); setProductSearch(''); }}>Готово · в корзине {cart.length}</Button>
+                    <Button type="button" variant="default" fullWidth onClick={() => { setProductPickerOpened(false); setProductSearch(''); setSelectedProductId(null); }}>Готово · в корзине {cart.length}</Button>
                 </Box>
             </Stack>
         </Modal>
         <BarcodeScanner opened={scannerOpened} onClose={() => setScannerOpened(false)} onScan={scannedBarcode => { setScannerOpened(false); scan(scannedBarcode); }} />
-        <Card withBorder radius="md" p="lg"><Group justify="space-between" mb="md"><Title order={4}>История продаж</Title><Badge variant="light">{orders.length} записей</Badge></Group><Table.ScrollContainer minWidth={850}><Table verticalSpacing="sm"><Table.Thead><Table.Tr><Table.Th>№</Table.Th><Table.Th>Статус заявки</Table.Th><Table.Th>Клиент</Table.Th><Table.Th>Сумма</Table.Th><Table.Th>Оплата</Table.Th><Table.Th>Долг</Table.Th><Table.Th>Дата и время</Table.Th></Table.Tr></Table.Thead><Table.Tbody>{orders.map(order=><Table.Tr key={order.id}><Table.Td fw={600}><Link href={`/orders/${order.id}`}>{order.number}</Link></Table.Td><Table.Td><OrderStatus status={order.status} /></Table.Td><Table.Td>{order.client.name}</Table.Td><Table.Td>{order.total_amount} TJS</Table.Td><Table.Td>{order.paid_amount}</Table.Td><Table.Td><Badge color={Number(order.debt_amount) ? 'orange' : 'green'} variant="light">{order.debt_amount}</Badge></Table.Td><Table.Td>{new Date(order.created_at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</Table.Td></Table.Tr>)}</Table.Tbody></Table></Table.ScrollContainer></Card></Stack></AppLayout>;
+        <Card withBorder radius="md" p={{ base: 'sm', sm: 'lg' }}>
+            <Group justify="space-between" mb="md"><Title order={4}>История продаж</Title><Badge variant="light">Всего: {orders.total}</Badge></Group>
+            <Stack hiddenFrom="lg" gap="sm">
+                {orders.data.map(order => <Card key={order.id} withBorder radius="md" p="sm"><Stack gap="xs">
+                    <Group justify="space-between" align="flex-start"><Text component={Link} href={`/orders/${order.id}`} fw={700}>{order.number}</Text><OrderStatus status={order.status} /></Group>
+                    <Text size="sm" c="dimmed">{new Date(order.created_at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</Text>
+                    <Text size="sm" fw={500}>{order.client.name}</Text>
+                    <Group justify="space-between"><Text size="sm" c="dimmed">Сумма</Text><Text size="sm" fw={600}>{order.total_amount} TJS</Text></Group>
+                    <Group justify="space-between"><Text size="sm" c="dimmed">Оплата</Text><Text size="sm">{order.paid_amount} TJS</Text></Group>
+                    <Group justify="space-between"><Text size="sm" c="dimmed">Долг</Text><Badge color={Number(order.debt_amount) ? 'orange' : 'green'} variant="light">{order.debt_amount} TJS</Badge></Group>
+                    <Button component={Link} href={`/orders/${order.id}`} variant="light" size="xs">Открыть</Button>
+                </Stack></Card>)}
+            </Stack>
+            <Box visibleFrom="lg"><Table.ScrollContainer minWidth={850}><Table verticalSpacing="sm"><Table.Thead><Table.Tr><Table.Th>№</Table.Th><Table.Th>Статус заявки</Table.Th><Table.Th>Клиент</Table.Th><Table.Th>Сумма</Table.Th><Table.Th>Оплата</Table.Th><Table.Th>Долг</Table.Th><Table.Th>Дата и время</Table.Th></Table.Tr></Table.Thead><Table.Tbody>{orders.data.map(order=><Table.Tr key={order.id}><Table.Td fw={600}><Link href={`/orders/${order.id}`}>{order.number}</Link></Table.Td><Table.Td><OrderStatus status={order.status} /></Table.Td><Table.Td>{order.client.name}</Table.Td><Table.Td>{order.total_amount} TJS</Table.Td><Table.Td>{order.paid_amount}</Table.Td><Table.Td><Badge color={Number(order.debt_amount) ? 'orange' : 'green'} variant="light">{order.debt_amount}</Badge></Table.Td><Table.Td>{new Date(order.created_at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</Table.Td></Table.Tr>)}</Table.Tbody></Table></Table.ScrollContainer></Box>
+            {!orders.data.length && <Text c="dimmed" ta="center" py="lg">Продажи не найдены.</Text>}
+            {orders.last_page > 1 && <Group justify="center" mt="lg"><Pagination total={orders.last_page} value={orders.current_page} onChange={page => router.get('/orders', { page }, { only: ['orders'], preserveState: true, preserveScroll: true })} siblings={0} boundaries={1} /></Group>}
+        </Card></Stack></AppLayout>;
 }

@@ -66,8 +66,20 @@ class OrderHistoryFilterTest extends TestCase
         Order::factory()->create(['total_amount' => 100, 'debt_amount' => 20]);
 
         $this->actingAs($user)->get('/orders')->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->has('orders', 1)->where('orders.0.id', $own->id));
+            ->assertInertia(fn (Assert $page) => $page->has('orders.data', 1)->where('orders.data.0.id', $own->id)->where('orders.total', 1));
         $this->get('/')->assertOk()
             ->assertInertia(fn (Assert $page) => $page->has('orders', 1)->where('orders.0.id', $own->id)->where('stats.sales_tjs', 50)->where('stats.debts_tjs', 10));
+    }
+
+    public function test_sales_page_paginates_orders_in_newest_first_order(): void
+    {
+        $user = User::factory()->withAccess('administrator', [])->create(['is_active' => true]);
+        $orders = Order::factory()->count(6)->create(['created_at' => '2026-11-01 12:00:00']);
+
+        $this->actingAs($user)->get('/orders')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('orders.data', 5)->where('orders.total', 6)->where('orders.data.0.id', $orders->last()->id));
+
+        $this->get('/orders?page=2')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('orders.data', 1)->where('orders.current_page', 2)->where('orders.data.0.id', $orders->first()->id));
     }
 }
