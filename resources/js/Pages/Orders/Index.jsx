@@ -24,7 +24,7 @@ export default function Orders({ orders, clients, products }) {
     const [selectedQuantity, setSelectedQuantity] = useState(1);
     const [scannerOpened, setScannerOpened] = useState(false);
     const [scanMessage, setScanMessage] = useState(null);
-    const { data, setData, post, transform, processing, errors, clearErrors } = useForm({ client_id: '', paid_amount: 0, note: '', items: [] });
+    const { data, setData, post, transform, reset, processing, errors, clearErrors } = useForm({ client_id: '', paid_amount: 0, note: '', items: [] });
     const filteredProducts = useMemo(() => {
         const query = productSearch.trim().toLocaleLowerCase();
         return query ? products.filter(product => [product.name, product.sku, product.barcode].some(value => String(value || '').toLocaleLowerCase().includes(query))) : products;
@@ -57,7 +57,15 @@ export default function Orders({ orders, clients, products }) {
             items: cart.map(({ product_id, quantity, unit_price }) => ({ product_id, quantity, unit_price })),
         }));
         post('/orders', {
-            onSuccess: () => setCart([]),
+            onSuccess: () => {
+                reset();
+                setCart([]);
+                setBarcode('');
+                setScanMessage(null);
+                setProductSearch('');
+                setSelectedProductId(null);
+                setSelectedQuantity(1);
+            },
         });
     };
 
