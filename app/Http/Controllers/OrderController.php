@@ -19,7 +19,10 @@ class OrderController extends Controller
     {
         return Inertia::render('Orders/Index', [
             'orders' => Order::query()->with('client')->when(auth()->user()->cannot('orders.all'), fn ($query) => $query->whereBelongsTo(auth()->user(), 'creator'))->latest()->orderByDesc('id')->paginate(5)->withQueryString(),
-            'clients' => Client::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'phone']),
+            'clients' => Client::query()->select(['id', 'name', 'phone'])->where('is_active', true)
+                ->withCount(['orders' => fn ($query) => $query->whereIn('status', ['completed', 'partially_returned'])
+                    ->when(auth()->user()->cannot('orders.all'), fn ($query) => $query->whereBelongsTo(auth()->user(), 'creator'))])
+                ->orderByDesc('orders_count')->orderBy('name')->orderBy('id')->get(),
             'products' => Product::query()->where('is_active', true)->where('stock_quantity', '>', 0)->orderBy('name')->get(['id', 'sku', 'barcode', 'name', 'unit', 'stock_quantity', 'sale_price', 'cost_price']),
         ]);
     }

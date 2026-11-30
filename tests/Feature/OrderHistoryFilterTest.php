@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Client;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
@@ -12,6 +13,42 @@ use Tests\TestCase;
 class OrderHistoryFilterTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function test_sales_page_orders_active_clients_by_successful_sales_then_name(): void
+    {
+        $user = User::factory()->withAccess('administrator', [])->create(['is_active' => true]);
+        $frequent = Client::factory()->create(['name' => 'Zara', 'is_active' => true]);
+        $occasional = Client::factory()->create(['name' => 'Boris', 'is_active' => true]);
+        $new = Client::factory()->create(['name' => 'Anna', 'is_active' => true]);
+        $anotherNew = Client::factory()->create(['name' => 'Ivan', 'is_active' => true]);
+        $inactive = Client::factory()->create(['is_active' => false]);
+        Order::factory()->count(2)->create(['client_id' => $frequent->id, 'status' => 'completed']);
+        Order::factory()->create(['client_id' => $occasional->id, 'status' => 'partially_returned']);
+        Order::factory()->count(3)->create(['client_id' => $new->id, 'status' => 'cancelled']);
+        Order::factory()->create(['client_id' => $new->id, 'status' => 'returned']);
+        Order::factory()->count(3)->create(['client_id' => $inactive->id]);
+
+        $this->actingAs($user)->get('/orders')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('clients', 4)
+                ->where('clients.0.id', $frequent->id)
+                ->where('clients.1.id', $occasional->id)
+                ->where('clients.2.id', $new->id)
+                ->where('clients.3.id', $anotherNew->id));
+    }
+
+    public function test_client_ranking_only_counts_accessible_sales(): void
+    {
+        $user = User::factory()->withAccess('applicant', ['orders'])->create(['is_active' => true]);
+        $ownClient = Client::factory()->create(['name' => 'Zara', 'is_active' => true]);
+        $otherClient = Client::factory()->create(['name' => 'Anna', 'is_active' => true]);
+        Order::factory()->create(['client_id' => $ownClient->id, 'created_by' => $user->id]);
+        Order::factory()->count(2)->create(['client_id' => $otherClient->id]);
+
+        $this->actingAs($user)->get('/orders')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('clients', 2)
+                ->where('clients.0.id', $ownClient->id)
+                ->where('clients.1.id', $otherClient->id));
+    }
 
     public function test_sales_page_provides_barcodes_for_available_active_products(): void
     {
