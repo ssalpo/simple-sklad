@@ -9,8 +9,11 @@ return [
         'orders.all' => 'Просмотр чужих продаж и долгов',
         'stock' => 'Склад',
         'debts' => 'Долги',
+        'debts.pay-own' => 'Погашение долга по своим заявкам',
         'reports' => 'Прибыль',
     ],
+    'permission_renames' => [],
+
     'roles' => [
         'administrator' => 'Администратор',
         'manager' => 'Менеджер',

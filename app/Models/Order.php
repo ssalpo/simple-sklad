@@ -43,6 +43,23 @@ class Order extends Model
         return $this->hasMany(DebtPayment::class);
     }
 
+    public function canAccessDebt(User $user): bool
+    {
+        return ($user->can('debts') && ($user->can('orders.all') || $this->created_by === $user->id))
+            || ($this->created_by === $user->id && $user->can('debts.pay-own'));
+    }
+
+    public function canPayDebt(User $user): bool
+    {
+        if ($user->hasRole('administrator')) {
+            return true;
+        }
+
+        return $this->created_by === $user->id
+            ? $user->can('debts.pay-own')
+            : $user->can('debts') && $user->can('orders.all');
+    }
+
     public function movements(): HasMany
     {
         return $this->hasMany(StockMovement::class);

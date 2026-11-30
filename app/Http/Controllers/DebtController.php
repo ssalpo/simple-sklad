@@ -29,9 +29,12 @@ class DebtController extends Controller
             'to' => array_filter(['nullable', 'date_format:Y-m-d', $request->filled('from') ? 'after_or_equal:from' : null]),
         ]);
 
+        $user = $request->user();
+        $hasDebtPermission = $user->can('debts');
+        abort_unless($hasDebtPermission || $user->can('debts.pay-own'), 403);
         $visible = Order::query();
-        if ($request->user()->cannot('orders.all')) {
-            $visible->whereBelongsTo($request->user(), 'creator');
+        if (! $hasDebtPermission || $user->cannot('orders.all')) {
+            $visible->whereBelongsTo($user, 'creator');
         }
 
         $orders = (clone $visible)->with('client')->withCount('payments')->latest();
@@ -60,7 +63,7 @@ class DebtController extends Controller
         }
 
         return Inertia::render('Debts/Index', [
-            'orders' => $orders->get(),
+            'orders' => $orders->get()->each(fn (Order $order) => $order->setAttribute('can_pay', $order->canPayDebt($user))),
             'paidOnly' => $paidOnly,
             'filters' => array_merge(['search' => '', 'status' => 'active', 'currency' => '', 'from' => '', 'to' => ''], $filters),
             'totals' => ['TJS' => (clone $visible)->where('currency', 'TJS')->sum('debt_amount'), 'USD' => (clone $visible)->where('currency', 'USD')->sum('debt_amount')],
@@ -92,7 +95,7 @@ class DebtController extends Controller
     {
         DB::transaction(function () use ($request): void {
             $order = Order::query()->lockForUpdate()->findOrFail($request->integer('order_id'));
-            abort_unless($request->user()->can('orders.all') || $order->created_by === $request->user()->id, 403);
+            abort_unless($order->canPayDebt($request->user()), 403);
             $amount = (float) $request->input('amount');
 
             if ($amount > (float) $order->debt_amount) {
@@ -109,8 +112,14 @@ class DebtController extends Controller
 
     public function show(Order $order): Response
     {
-        abort_unless(auth()->user()->can('orders.all') || $order->created_by === auth()->id(), 403);
+        $user = auth()->user();
+        abort_unless($order->canAccessDebt($user), 403);
 
-        return Inertia::render('Debts/Show', ['order' => $order->load(['client', 'payments.receiver'])]);
+        return Inertia::render('Debts/Show', [
+            'order' => $order->load(['client', 'payments.receiver']),
+            'canCancelPayment' => $user->can('debts') && ($user->can('orders.all') || $order->created_by === $user->id),
+            'canOpenOrder' => $user->can('orders') && ($user->can('orders.all') || $order->created_by === $user->id),
+            'canPay' => $order->canPayDebt($user),
+        ]);
     }
 }

@@ -41,7 +41,7 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn (): ?string => $request->session()->get('success'),
             ],
             'auth' => [
-                'user' => fn (): ?array => $request->user() ? ['id' => $request->user()->id, 'name' => $request->user()->name, 'roles' => $request->user()->getRoleNames(), 'is_admin' => $request->user()->hasRole('administrator'), 'permissions' => collect(array_keys(config('access.permissions')))->filter(fn (string $permission): bool => $request->user()->can($permission))->values()] : null,
+                'user' => fn (): ?array => $request->user() ? ['id' => $request->user()->id, 'name' => $request->user()->name, 'roles' => $request->user()->getRoleNames(), 'is_admin' => $request->user()->hasRole('administrator'), 'permissions' => collect(array_keys(config('access.permissions')))->filter(fn (string $permission): bool => ($request->user()->can($permission) || ($permission === 'debts' && $request->user()->can('debts.pay-own'))))->values()] : null,
             ],
         ];
     }

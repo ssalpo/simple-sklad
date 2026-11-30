@@ -12,7 +12,7 @@ class StoreDebtPaymentRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->can('debts') || $this->user()?->can('debts.pay-own');
     }
 
     /**

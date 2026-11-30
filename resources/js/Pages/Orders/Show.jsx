@@ -4,7 +4,7 @@ import OrderStatus from '../../Components/OrderStatus';
 import AppLayout from '../../Layouts/AppLayout';
 import { Button, Card, Divider, Group, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
 
-export default function Show({ order }) {
+export default function Show({ order, canPay }) {
     const currency = order.currency || 'TJS';
     const money = value => `${Number(value).toFixed(2)} ${currency}`;
 
@@ -41,7 +41,7 @@ export default function Show({ order }) {
                     <Divider my="sm" /><Group justify="space-between"><Text c="dimmed" size="sm">Итого по заявке</Text><Text fw={700} size="lg">{money(order.total_amount)}</Text></Group>
                 </Card>
                 <OrderReturnForm order={order} />
-                <DebtPaymentForm order={order} />
+                <DebtPaymentForm order={order} canPay={canPay} />
                 <Card withBorder radius="md" p="md"><Group justify="space-between" mb="sm"><Title order={4}>История оплат</Title><Text size="sm" c="dimmed">{order.payments.length}</Text></Group><Stack gap="sm">{order.payments.length ? order.payments.map(payment => <Group key={payment.id} justify="space-between" align="flex-start"><div><Text fw={600} size="sm">{money(payment.amount)}</Text><Text size="xs" c="dimmed">{payment.receiver.name} · {new Date(payment.paid_at).toLocaleDateString('ru-RU')}</Text></div>{payment.note && <Text size="sm" c="dimmed">{payment.note}</Text>}</Group>) : <Text size="sm" c="dimmed">По этой заявке ещё не было оплат.</Text>}</Stack></Card>
             </Stack>
         </AppLayout>

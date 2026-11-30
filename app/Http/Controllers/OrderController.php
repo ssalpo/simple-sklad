@@ -88,7 +88,7 @@ class OrderController extends Controller
                 && $movement->created_at->copy()->setTimezone('Asia/Dushanbe')->toDateString() === now('Asia/Dushanbe')->toDateString());
         }
 
-        return Inertia::render('Orders/Show', ['order' => $order]);
+        return Inertia::render('Orders/Show', ['order' => $order, 'canPay' => $order->canPayDebt(auth()->user())]);
     }
 
     public function print(Order $order): View

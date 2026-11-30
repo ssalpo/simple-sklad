@@ -35,10 +35,10 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function (): void 
     Route::post('/orders/{order}/returns/{operation}/reverse', [OrderReturnController::class, 'reverse'])->middleware('page:orders')->name('orders.returns.reverse');
     Route::get('/orders/{order}/print', [OrderController::class, 'print'])->middleware('page:orders')->name('orders.print');
     Route::resource('stock-movements', StockMovementController::class)->only(['index', 'create', 'store', 'show'])->middleware('page:stock');
-    Route::resource('debt-payments', DebtController::class)->only(['index', 'store'])->middleware('page:debts');
-    Route::get('/paid-debts', [DebtController::class, 'paid'])->middleware('page:debts')->name('debts.paid');
+    Route::resource('debt-payments', DebtController::class)->only(['index', 'store']);
+    Route::get('/paid-debts', [DebtController::class, 'paid'])->name('debts.paid');
     Route::delete('/debt-payments/{payment}', [DebtController::class, 'destroy'])->middleware('page:debts')->name('debt-payments.destroy');
-    Route::get('/debts/{order}', [DebtController::class, 'show'])->middleware('page:debts')->name('debts.show');
+    Route::get('/debts/{order}', [DebtController::class, 'show'])->name('debts.show');
     Route::get('/reports/profit', ReportController::class)->middleware('page:reports')->name('reports.profit');
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 });
