@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\ExpiryService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -37,6 +38,7 @@ class HandleInertiaRequests extends Middleware
     {
         return [
             ...parent::share($request),
+            'expirySummary' => fn (): ?array => $request->user()?->can('stock') ? app(ExpiryService::class)->summary() : null,
             'flash' => [
                 'success' => fn (): ?string => $request->session()->get('success'),
             ],

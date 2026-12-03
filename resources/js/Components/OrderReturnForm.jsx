@@ -4,6 +4,7 @@ import { useState } from 'react';
 import OrderStatus from './OrderStatus';
 
 export default function OrderReturnForm({ order }) {
+    const [batchQuantities, setBatchQuantities] = useState({});
     const [quantities, setQuantities] = useState({});
     const [selectedOperation, setSelectedOperation] = useState(null);
     const { auth } = usePage().props;
@@ -19,8 +20,15 @@ export default function OrderReturnForm({ order }) {
     const reversedIds = new Set((order.movements || []).map(movement => movement.reversed_movement_id).filter(Boolean));
     const submit = cancel => {
         if (cancel && !window.confirm('Отменить продажу и вернуть все оставшиеся товары на склад?')) return;
-        transform(values => ({ ...values, cancel, returns: order.items.filter(item => Number(quantities[item.id]) > 0).map(item => ({ item_id: item.id, quantity: quantities[item.id] })) }));
-        post(`/orders/${order.id}/returns`, { preserveScroll: true, onSuccess: () => setQuantities({}) });
+        transform(values => ({ ...values, cancel, returns: order.items.map(item => {
+            const allocations = (item.batch_allocations || []).filter(allocation => Number(allocation.quantity) > Number(allocation.returned_quantity));
+            if (allocations.length > 1) {
+                const batches = allocations.filter(allocation => Number(batchQuantities[allocation.id]) > 0).map(allocation => ({ allocation_id: allocation.id, quantity: Number(batchQuantities[allocation.id]) }));
+                return { item_id: item.id, quantity: Math.round(batches.reduce((sum, batch) => sum + batch.quantity, 0) * 1000) / 1000, batches };
+            }
+            return { item_id: item.id, quantity: Number(quantities[item.id]) || 0 };
+        }).filter(item => item.quantity > 0) }));
+        post(`/orders/${order.id}/returns`, { preserveScroll: true, onSuccess: () => { setQuantities({}); setBatchQuantities({}); } });
     };
     const submitReversal = event => {
         event.preventDefault();
@@ -33,7 +41,10 @@ export default function OrderReturnForm({ order }) {
         {Object.entries(errors).map(([key, error]) => <Alert color="red" key={key}>{error}</Alert>)}
         <Stack gap="xs">{order.items.map(item => {
             const available = Number(item.quantity) - Number(item.returned_quantity || 0);
-            return <Card key={item.id} withBorder radius="md" p="sm"><Group justify="space-between" align="center" wrap="wrap"><div><Text size="sm" fw={600}>{item.product.name}</Text><Text size="xs" c="dimmed">Продано: {item.quantity} · Возвращено: {item.returned_quantity || 0} · Доступно: {available} {item.product.unit}</Text></div>{!isClosed && available > 0 && <NumberInput aria-label={`Количество для возврата: ${item.product.name}`} placeholder="Количество" min={0} max={available} decimalScale={3} value={quantities[item.id] ?? ''} onChange={value => setQuantities(current => ({ ...current, [item.id]: value }))} w={150} />}</Group></Card>;
+            const allocations = (item.batch_allocations || []).filter(allocation => Number(allocation.quantity) > Number(allocation.returned_quantity));
+            return <Card key={item.id} withBorder radius="md" p="sm"><Group justify="space-between" align="center" wrap="wrap"><div><Text size="sm" fw={600}>{item.product.name}</Text><Text size="xs" c="dimmed">Продано: {item.quantity} · Возвращено: {item.returned_quantity || 0} · Доступно: {available} {item.product.unit}</Text></div>{!isClosed && available > 0 && allocations.length <= 1 && <NumberInput aria-label={`Количество для возврата: ${item.product.name}`} placeholder="Количество" min={0} max={available} decimalScale={3} value={quantities[item.id] ?? ''} onChange={value => setQuantities(current => ({ ...current, [item.id]: value }))} w={150} />}</Group>
+                <Stack gap="xs" mt="xs">{(item.batch_allocations || []).map(allocation => <div key={allocation.id}><Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>Партия {allocation.batch.display_number} · годен до {allocation.batch.expires_at || 'не указан'} · продано {allocation.quantity}, возвращено {allocation.returned_quantity} {item.product.unit}</Text>{!isClosed && allocations.length > 1 && Number(allocation.quantity) > Number(allocation.returned_quantity) && <NumberInput label={`Вернуть из партии ${allocation.batch.manufacturer_number || allocation.batch.display_number}`} min={0} max={Math.round((Number(allocation.quantity) - Number(allocation.returned_quantity)) * 1000) / 1000} decimalScale={3} value={batchQuantities[allocation.id] ?? ''} onChange={value => setBatchQuantities(current => ({ ...current, [allocation.id]: value }))} />}</div>)}</Stack>
+            </Card>;
         })}</Stack>
         {!isClosed && <><Textarea label="Причина возврата или отмены" placeholder="Укажите причину" value={data.reason} onChange={event => setData('reason', event.currentTarget.value)} autosize minRows={2} /><Group gap="xs"><Button loading={processing} onClick={() => submit(false)}>Оформить возврат</Button><Button color="red" variant="light" disabled={processing} onClick={() => submit(true)}>Отменить продажу целиком</Button></Group></>}
         <Divider />

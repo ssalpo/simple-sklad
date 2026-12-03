@@ -14,6 +14,7 @@ return new class extends Migration
         Schema::create('stock_movements', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('product_id')->constrained()->restrictOnDelete();
+            $table->foreignId('product_batch_id')->nullable()->constrained()->restrictOnDelete();
             $table->foreignId('user_id')->constrained()->restrictOnDelete();
             $table->foreignId('order_id')->nullable()->constrained()->restrictOnDelete();
             $table->string('type', 20)->index();

@@ -27,10 +27,11 @@ class StoreOrderRequest extends FormRequest
         return [
             'client_id' => ['required', Rule::exists('clients', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'paid_amount' => ['nullable', 'numeric', 'min:0'],
+            'expired_sale_confirmed' => ['sometimes', 'boolean'],
             'note' => ['nullable', 'string', 'max:2000'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'distinct', Rule::exists('products', 'id')->where('is_active', true)->whereNull('deleted_at')],
-            'items.*.quantity' => ['required', 'numeric', 'gt:0'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'decimal:0,3'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
         ];
     }

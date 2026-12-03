@@ -2,8 +2,8 @@ import OrderStatus from '../../Components/OrderStatus';
 import BarcodeScanner from '../../Components/BarcodeScanner';
 import { Link, router, useForm } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
-import { ActionIcon, Badge, Box, Button, Card, Divider, Grid, Group, Modal, NumberInput, Pagination, Select, SimpleGrid, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core';
-import { useMemo, useState } from 'react';
+import { Alert, Checkbox, ActionIcon, Badge, Box, Button, Card, Divider, Grid, Group, Modal, NumberInput, Pagination, Select, SimpleGrid, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core';
+import { useEffect, useMemo, useState } from 'react';
 
 function PickerIcon({ name }) {
     const paths = {
@@ -15,7 +15,7 @@ function PickerIcon({ name }) {
     return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
-export default function Orders({ orders, clients, products }) {
+export default function Orders({ orders, clients, products, blockExpiredSales, inventoryToday }) {
     const [cart, setCart] = useState([]);
     const [barcode, setBarcode] = useState('');
     const [productPickerOpened, setProductPickerOpened] = useState(false);
@@ -24,7 +24,17 @@ export default function Orders({ orders, clients, products }) {
     const [selectedQuantity, setSelectedQuantity] = useState(1);
     const [scannerOpened, setScannerOpened] = useState(false);
     const [scanMessage, setScanMessage] = useState(null);
-    const { data, setData, post, transform, reset, processing, errors, clearErrors } = useForm({ client_id: '', paid_amount: 0, note: '', items: [] });
+    const { data, setData, post, transform, reset, processing, errors, clearErrors } = useForm({ expired_sale_confirmed: false, client_id: '', paid_amount: 0, note: '', items: [] });
+    useEffect(() => { setData('expired_sale_confirmed', false); }, [cart]);
+    const batchPreview = item => {
+        let remaining = Number(item.quantity) || 0;
+        return (products.find(product => product.id === item.product_id)?.batches || []).flatMap(batch => {
+            const quantity = Math.min(remaining, Number(batch.stock_quantity));
+            remaining = Math.round((remaining - quantity) * 1000) / 1000;
+            return quantity > 0 ? [{ ...batch, quantity, expired: batch.expires_at && batch.expires_at < inventoryToday }] : [];
+        });
+    };
+    const hasExpired = cart.some(item => batchPreview(item).some(batch => batch.expired));
     const filteredProducts = useMemo(() => {
         const query = productSearch.trim().toLocaleLowerCase();
         return query ? products.filter(product => [product.name, product.sku, product.barcode].some(value => String(value || '').toLocaleLowerCase().includes(query))) : products;
@@ -75,12 +85,12 @@ export default function Orders({ orders, clients, products }) {
                 <Stack gap="sm">
                     <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
                         <Select searchable label="Клиент" placeholder="Выберите клиента" data={clients.map(c => ({ value: String(c.id), label: `${c.name}${c.phone ? ` · ${c.phone}` : ''}` }))} value={data.client_id} error={errors.client_id} onChange={value => { setData('client_id', value); clearErrors('client_id'); }} />
-                        <Box visibleFrom="sm"><Select searchable label="Добавить товар" placeholder="Выберите товар из остатков" data={products.map(p => ({ value: String(p.id), label: `${p.name} · ${p.stock_quantity} ${p.unit} · ${p.sale_price} TJS` }))} onChange={value => add(value)} value={null} error={errors.items} /></Box>
+                        <Box visibleFrom="sm"><Select searchable label="Добавить товар" placeholder="Выберите товар из остатков" data={products.map(p => ({ value: String(p.id), label: `${p.name} · ${p.stock_quantity} ${p.unit} · ${p.sale_price} TJS · ближайший срок: ${p.batches?.[0]?.expires_at || 'не указан'}` }))} onChange={value => add(value)} value={null} error={errors.items} /></Box>
                         <Box hiddenFrom="sm"><Text size="sm" fw={500} mb={4}>Добавить товар</Text><Button type="button" variant="default" fullWidth onClick={() => setProductPickerOpened(true)}>Выбрать товары из остатков</Button>{errors.items && <Text size="xs" c="red" mt={4}>{errors.items}</Text>}</Box>
                     </SimpleGrid>
                     <TextInput label="Штрихкод" placeholder="Нажмите сюда и отсканируйте товар" description="Сканер должен передавать Enter после штрихкода. Повторное сканирование добавит одну единицу." value={barcode} onChange={event => setBarcode(event.currentTarget.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); scan(barcode); } }} autoComplete="off" />
                     {scanMessage && <Text role="status" size="sm" c={scanMessage.error ? 'red' : 'green'}>{scanMessage.text}</Text>}
-                    <Divider label="Корзина" labelPosition="left" />
+                    <Text size="xs" c="dimmed">Партии подбираются автоматически: сначала ближайший срок годности. Доступный остаток учитывает {blockExpiredSales ? 'запрет продажи просрочки' : 'просроченные партии'}.</Text><Divider label="Корзина" labelPosition="left" />
                     {cart.length ? cart.map((item, index) => <Card key={item.product_id} withBorder p="xs" radius="sm" bg={index % 2 === 0 ? 'blue.0' : 'gray.0'}>
                         <Grid gutter="xs" align="center">
                             <Grid.Col span={{ base: 12, md: 5 }}>
@@ -94,7 +104,10 @@ export default function Orders({ orders, clients, products }) {
                             <Grid.Col span={{ base: 4, md: 2 }}><Text size="xs" fw={500}>Сумма</Text><Text fw={600} size="sm" mt={4}>{(Number(item.quantity) * Number(item.unit_price)).toFixed(2)} TJS</Text></Grid.Col>
                             <Grid.Col span={1} visibleFrom="md"><ActionIcon type="button" color="red" variant="subtle" aria-label={`Удалить ${item.name}`} onClick={() => { clearErrors(); setCart(cart.filter((_, current) => current !== index)); }}>×</ActionIcon></Grid.Col>
                         </Grid>
+                        <Stack gap={3} mt="xs">{batchPreview(item).map(batch => <Text key={batch.id} size="xs" c={batch.expired ? 'red' : 'dimmed'} style={{ overflowWrap: 'anywhere' }}>{batch.display_number} · {batch.quantity} {item.unit} · годен до {batch.expires_at || 'не указан'}{batch.expired ? ' · ПРОСРОЧЕНО' : ''}</Text>)}</Stack>
                     </Card>) : <Text c="dimmed" size="sm" ta="center" py="xs">Добавьте товар, чтобы начать продажу.</Text>}
+                    {hasExpired && <Alert color="red" title="В продаже есть просроченный товар"><Checkbox label="Подтверждаю продажу просроченных партий" checked={data.expired_sale_confirmed} onChange={event => setData('expired_sale_confirmed', event.currentTarget.checked)} error={errors.expired_sale_confirmed} /></Alert>}
+                    {!hasExpired && errors.expired_sale_confirmed && <Alert color="red">{errors.expired_sale_confirmed} Обновите страницу, чтобы проверить актуальные партии.</Alert>}
                     <Textarea label="Комментарий" placeholder="Например, доставка завтра" minRows={2} value={data.note} error={errors.note} onChange={e => { setData('note', e.currentTarget.value); clearErrors('note'); }} />
                     <Divider />
                     <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="sm" verticalSpacing="xs">
@@ -102,7 +115,7 @@ export default function Orders({ orders, clients, products }) {
                         <Group justify="space-between" align="center"><Text size="sm" c="dimmed">Сумма продажи</Text><Text fw={700}>{total.toFixed(2)} TJS</Text></Group>
                         <Group justify="space-between" align="center"><Text size="sm" c="orange">Остаток в долг</Text><Text fw={700} c="orange">{Math.max(0, total - Number(data.paid_amount || 0)).toFixed(2)} TJS</Text></Group>
                     </SimpleGrid>
-                    <Button type="submit" disabled={!cart.length || !data.client_id} loading={processing}>Оформить продажу</Button>
+                    <Button type="submit" disabled={!cart.length || !data.client_id || (hasExpired && !data.expired_sale_confirmed)} loading={processing}>Оформить продажу</Button>
                 </Stack>
             </form>
         </Card>
@@ -119,7 +132,7 @@ export default function Orders({ orders, clients, products }) {
                     const isQuantityValid = selectedQuantity !== '' && Number.isFinite(quantity) && quantity >= 0.001 && quantity <= Number(product.stock_quantity);
                     return <Card key={product.id} withBorder p="xs" radius="sm">
                         <Group justify="space-between" gap="xs" wrap="nowrap" align="center">
-                            <div style={{ minWidth: 0 }}><Text fw={500} size="sm" style={{ overflowWrap: 'anywhere' }}>{product.name}</Text><Text size="xs" c="dimmed">Остаток: {product.stock_quantity} {product.unit} · <Text span fw={600} c="dark">{product.sale_price} TJS</Text></Text></div>
+                            <div style={{ minWidth: 0 }}><Text fw={500} size="sm" style={{ overflowWrap: 'anywhere' }}>{product.name}</Text><Text size="xs" c="dimmed">Ближайший срок: {product.batches?.[0]?.expires_at || 'не указан'}</Text><Text size="xs" c="dimmed">Остаток: {product.stock_quantity} {product.unit} · <Text span fw={600} c="dark">{product.sale_price} TJS</Text></Text></div>
                             {isAdded ? <ActionIcon type="button" size="lg" color="red" variant="light" aria-label={`Удалить ${product.name} из корзины`} title="Удалить из корзины" onClick={() => { clearErrors(); setScanMessage(null); setCart(current => current.filter(item => item.product_id !== product.id)); }}><PickerIcon name="delete" /></ActionIcon> : <ActionIcon type="button" size="lg" variant={isSelected ? 'light' : 'filled'} aria-label={`${isSelected ? 'Отменить выбор' : 'Выбрать'} ${product.name}`} title={isSelected ? 'Отменить выбор' : 'Выбрать товар'} onClick={() => { setSelectedProductId(isSelected ? null : product.id); setSelectedQuantity(Math.min(1, Number(product.stock_quantity))); }}><PickerIcon name={isSelected ? 'close' : 'add'} /></ActionIcon>}
                         </Group>
                         {isAdded && <Group mt="xs" gap="xs" wrap="nowrap"><Text size="sm" fw={500}>В корзине, {product.unit}</Text><NumberInput size="sm" w={110} aria-label={`Количество в корзине: ${product.name}, ${product.unit}`} min={0.001} max={Number(product.stock_quantity)} decimalScale={3} value={cartItem.quantity} onChange={value => { clearErrors(); setCart(current => current.map(item => item.product_id === product.id ? { ...item, quantity: value } : item)); }} onBlur={() => { setCart(current => current.map(item => item.product_id === product.id ? { ...item, quantity: Math.min(Number(product.stock_quantity), Math.max(0.001, Number(item.quantity) || 0.001)) } : item)); }} /></Group>}

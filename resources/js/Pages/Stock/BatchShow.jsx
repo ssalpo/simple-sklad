@@ -1,0 +1,22 @@
+import { Link, router } from '@inertiajs/react';
+import { Alert, Button, Card, Group, Pagination, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
+import AppLayout from '../../Layouts/AppLayout';
+import ExpiryStatus, { formatDate } from '../../Components/ExpiryStatus';
+
+const labels = { receipt: 'Приход', return: 'Возврат', adjustment: 'Корректировка', order: 'Продажа', writeoff: 'Списание' };
+
+export default function BatchShow({ batch, movements, blockExpiredSales }) {
+    const available = !batch.product.is_active || (blockExpiredSales && batch.expiry_status === 'expired') ? 0 : batch.stock_quantity;
+    return <AppLayout title="Партия"><Stack gap="lg">
+        <Group justify="space-between"><div style={{ minWidth: 0 }}><Title order={2} style={{ overflowWrap: 'anywhere' }}>{batch.product.name}</Title><Text c="dimmed" style={{ overflowWrap: 'anywhere' }}>Партия {batch.display_number}</Text></div><Button component={Link} href={`/product-batches?product_id=${batch.product_id}`} variant="default">К партиям товара</Button></Group>
+        {batch.expiry_status === 'expired' && Number(batch.stock_quantity) > 0 && <Alert color="red">Партия просрочена. {blockExpiredSales ? 'Продажа запрещена.' : 'Продажа разрешена только с подтверждением.'}</Alert>}
+        <Card withBorder><Stack><ExpiryStatus batch={batch} /><SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>{[
+            ['Артикул', batch.product.sku], ['Номер производителя', batch.manufacturer_number || '—'], ['Поступление', formatDate(batch.received_at)], ['Дата производства', formatDate(batch.manufactured_at)], ['Годен до', formatDate(batch.expires_at)], ['Физический остаток', `${batch.stock_quantity} ${batch.product.unit}`], ['Доступно для продажи', `${available} ${batch.product.unit}`], ['Цена закупки', `${batch.purchase_unit_cost} ${batch.purchase_currency}`], ['Курс к TJS', batch.exchange_rate], ['Себестоимость единицы', `${batch.unit_cost} TJS`],
+        ].map(([label, value]) => <div key={label}><Text size="xs" c="dimmed">{label}</Text><Text fw={500} style={{ overflowWrap: 'anywhere' }}>{value}</Text></div>)}</SimpleGrid>{batch.note && <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{batch.note}</Text>}<Group><Button component={Link} href={`/stock-movements/create?product_id=${batch.product_id}&product_batch_id=${batch.id}`} variant="light">Списание / корректировка</Button></Group></Stack></Card>
+        <div><Title order={3}>Движения партии</Title><Text size="sm" c="dimmed">Найдено: {movements.total}</Text></div>
+        <Stack hiddenFrom="md">{movements.data.map(movement => <Card withBorder key={movement.id}><Stack gap="xs"><Group justify="space-between"><Text fw={600}>{labels[movement.type]}</Text><Text fw={700}>{movement.quantity_change} {batch.product.unit}</Text></Group><Text size="sm">{new Date(movement.created_at).toLocaleString('ru-RU', { timeZone: 'Asia/Dushanbe' })} · {movement.user?.name}</Text><Text size="sm" style={{ overflowWrap: 'anywhere' }}>{movement.note || 'Без примечания'}</Text><Button component={Link} href={`/stock-movements/${movement.id}`} variant="light" size="xs">Подробнее</Button></Stack></Card>)}</Stack>
+        <Card withBorder visibleFrom="md"><Table style={{ tableLayout: 'fixed' }}><Table.Thead><Table.Tr><Table.Th>Дата</Table.Th><Table.Th>Операция</Table.Th><Table.Th>Количество</Table.Th><Table.Th>Пользователь / причина</Table.Th><Table.Th>Действия</Table.Th></Table.Tr></Table.Thead><Table.Tbody>{movements.data.map(movement => <Table.Tr key={movement.id}><Table.Td>{new Date(movement.created_at).toLocaleString('ru-RU', { timeZone: 'Asia/Dushanbe' })}</Table.Td><Table.Td>{labels[movement.type]}</Table.Td><Table.Td>{movement.quantity_change} {batch.product.unit}</Table.Td><Table.Td style={{ overflowWrap: 'anywhere' }}>{movement.user?.name}<Text size="xs" c="dimmed">{movement.note}</Text></Table.Td><Table.Td><Button component={Link} href={`/stock-movements/${movement.id}`} variant="subtle" size="xs">Подробнее</Button></Table.Td></Table.Tr>)}</Table.Tbody></Table></Card>
+        {!movements.data.length && <Text ta="center" c="dimmed">Движений пока нет.</Text>}
+        {movements.last_page > 1 && <Group justify="center"><Pagination total={movements.last_page} value={movements.current_page} siblings={0} boundaries={1} onChange={page => router.get(`/product-batches/${batch.id}`, { page }, { preserveState: true, preserveScroll: true })} /></Group>}
+    </Stack></AppLayout>;
+}

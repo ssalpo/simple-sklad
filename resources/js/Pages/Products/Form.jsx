@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link, useForm } from '@inertiajs/react';
-import { ActionIcon, Button, Card, Group, NumberInput, Select, SimpleGrid, Stack, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Button, Card, Group, NumberInput, Select, SimpleGrid, Stack, Switch, TextInput, Title } from '@mantine/core';
 import AppLayout from '../../Layouts/AppLayout';
 import BarcodeScanner from '../../Components/BarcodeScanner';
 
 
 export default function ProductForm({ product = null }) {
-    const { data, setData, post, put, processing, errors, clearErrors } = useForm({ sku: product?.sku ?? '', barcode: product?.barcode ?? '', name: product?.name ?? '', unit: product?.unit ?? 'шт', supplier_price: product?.supplier_price ?? 0, supplier_currency: product?.supplier_currency ?? 'TJS', exchange_rate: product?.exchange_rate ?? 1, cost_price: product?.cost_price ?? 0, sale_price: product?.sale_price ?? 0 });
+    const { data, setData, post, put, processing, errors, clearErrors } = useForm({ tracks_expiry: product?.tracks_expiry ?? false, sku: product?.sku ?? '', barcode: product?.barcode ?? '', name: product?.name ?? '', unit: product?.unit ?? 'шт', supplier_price: product?.supplier_price ?? 0, supplier_currency: product?.supplier_currency ?? 'TJS', exchange_rate: product?.exchange_rate ?? 1, cost_price: product?.cost_price ?? 0, sale_price: product?.sale_price ?? 0 });
     const [scannerOpened, setScannerOpened] = useState(false);
     const setRate = (value) => setData({ ...data, exchange_rate: value, cost_price: Number(data.supplier_price || 0) * Number(value || 0) });
     const setSupplier = (value) => setData({ ...data, supplier_price: value, cost_price: Number(value || 0) * Number(data.exchange_rate || 0) });
@@ -21,6 +21,7 @@ export default function ProductForm({ product = null }) {
                     <TextInput label="Название" required value={data.name} error={errors.name} onChange={(event) => setData('name', event.currentTarget.value)} />
                     <TextInput label="Единица измерения" required value={data.unit} error={errors.unit} onChange={(event) => setData('unit', event.currentTarget.value)} />
                 </SimpleGrid>
+                <Switch label="Учитывать срок годности" description="При каждом новом приходе срок годности партии обязателен." checked={data.tracks_expiry} onChange={event => setData('tracks_expiry', event.currentTarget.checked)} error={errors.tracks_expiry} />
                 <TextInput
                     label="Штрихкод"
                     description="Введите вручную или отсканируйте камерой"

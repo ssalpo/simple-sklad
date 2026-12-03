@@ -18,6 +18,9 @@ class OrderReturnController extends Controller
             'reason' => ['required', 'string', 'max:2000'],
             'returns' => ['required_if:cancel,false', 'array'],
             'returns.*.item_id' => ['required', 'integer', 'distinct'],
+            'returns.*.batches' => ['sometimes', 'array'],
+            'returns.*.batches.*.allocation_id' => ['required', 'integer'],
+            'returns.*.batches.*.quantity' => ['required', 'numeric', 'gt:0', 'decimal:0,3'],
             'returns.*.quantity' => ['required', 'numeric', 'gt:0', 'decimal:0,3'],
         ]);
         if (! $data['cancel'] && empty($data['returns'])) {

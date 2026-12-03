@@ -27,6 +27,7 @@ class StoreProductRequest extends FormRequest
             'sku' => ['required', 'string', 'max:100', Rule::unique('products', 'sku')->ignore($this->route('product'))],
             'barcode' => ['nullable', 'string', 'max:100', Rule::unique('products', 'barcode')->ignore($this->route('product'))],
             'name' => ['required', 'string', 'max:255'],
+            'tracks_expiry' => ['sometimes', 'boolean'],
             'unit' => ['required', 'string', 'max:20'],
             'supplier_price' => ['required', 'numeric', 'min:0'],
             'supplier_currency' => ['sometimes', 'required', 'in:USD,TJS,CNY'],

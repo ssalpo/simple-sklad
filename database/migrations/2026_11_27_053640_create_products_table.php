@@ -20,6 +20,7 @@ return new class extends Migration
             $table->decimal('purchase_price_usd', 14, 2)->default(0);
             $table->decimal('sale_price', 14, 2)->default(0);
             $table->string('sale_currency', 3)->default('TJS');
+            $table->boolean('tracks_expiry')->default(false);
             $table->boolean('is_active')->default(true);
             $table->timestamps();
             $table->softDeletes();

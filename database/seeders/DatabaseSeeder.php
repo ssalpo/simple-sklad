@@ -45,6 +45,7 @@ class DatabaseSeeder extends Seeder
             ['sku' => 'EL-005', 'name' => 'Кабель ВВГ 3×2.5, метр', 'supplier_price' => 0.72, 'exchange_rate' => 10.85, 'sale_price' => 13],
         ])->map(function (array $product): Product {
             $product['unit'] = 'шт';
+            $product['supplier_currency'] = 'USD';
             $product['cost_price'] = $product['supplier_price'] * $product['exchange_rate'];
 
             return Product::create($product);
@@ -53,9 +54,11 @@ class DatabaseSeeder extends Seeder
         DB::transaction(function () use ($products, $administrator): void {
             $stock = app(StockService::class);
             foreach ($products as $index => $product) {
-                $stock->move($product, $administrator, 'receipt', 50 + ($index * 10), (float) $product->supplier_price, 'Стартовый приход');
+                $stock->move($product, $administrator, 'receipt', 50 + ($index * 10), (float) $product->supplier_price, 'Стартовый приход', purchaseCurrency: $product->supplier_currency, exchangeRate: (float) $product->exchange_rate);
             }
         });
+
+        $this->call(ProductBatchSeeder::class);
 
         $orders = app(OrderService::class);
         $first = $orders->create($seller, ['client_id' => $clients[0]->id, 'paid_amount' => 200, 'note' => 'Тестовая продажа с долгом'], [['product_id' => $products[0]->id, 'quantity' => 10, 'unit_price' => $products[0]->sale_price], ['product_id' => $products[1]->id, 'quantity' => 3, 'unit_price' => $products[1]->sale_price]]);

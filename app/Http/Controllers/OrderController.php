@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreOrderRequest;
 use App\Models\Client;
+use App\Models\InventorySetting;
 use App\Models\Order;
 use App\Models\Product;
 use App\Services\OrderService;
@@ -17,13 +18,25 @@ class OrderController extends Controller
 {
     public function index(): Response
     {
+        $blockExpired = InventorySetting::blocksExpiredSales();
+
         return Inertia::render('Orders/Index', [
             'orders' => Order::query()->with('client')->when(auth()->user()->cannot('orders.all'), fn ($query) => $query->whereBelongsTo(auth()->user(), 'creator'))->latest()->orderByDesc('id')->paginate(5)->withQueryString(),
             'clients' => Client::query()->select(['id', 'name', 'phone'])->where('is_active', true)
                 ->withCount(['orders' => fn ($query) => $query->whereIn('status', ['completed', 'partially_returned'])
                     ->when(auth()->user()->cannot('orders.all'), fn ($query) => $query->whereBelongsTo(auth()->user(), 'creator'))])
                 ->orderByDesc('orders_count')->orderBy('name')->orderBy('id')->get(),
-            'products' => Product::query()->where('is_active', true)->where('stock_quantity', '>', 0)->orderBy('name')->get(['id', 'sku', 'barcode', 'name', 'unit', 'stock_quantity', 'sale_price', 'cost_price']),
+            'inventoryToday' => now('Asia/Dushanbe')->toDateString(),
+            'blockExpiredSales' => $blockExpired,
+            'products' => Product::query()->where('is_active', true)->where('stock_quantity', '>', 0)
+                ->with(['batches' => fn ($query) => $query->sellable($blockExpired)->fefo()->select(['id', 'product_id', 'number', 'expires_at', 'stock_quantity'])])
+                ->orderBy('name')->get(['id', 'sku', 'barcode', 'name', 'unit', 'stock_quantity', 'sale_price', 'cost_price'])
+                ->map(function (Product $product): Product {
+                    $product->setAttribute('physical_quantity', $product->stock_quantity);
+                    $product->stock_quantity = $product->batches->sum('stock_quantity');
+
+                    return $product;
+                })->filter(fn (Product $product): bool => (float) $product->stock_quantity > 0)->values(),
         ]);
     }
 
@@ -82,7 +95,7 @@ class OrderController extends Controller
     {
         abort_unless(auth()->user()->can('orders.all') || $order->created_by === auth()->id(), 403);
 
-        $order->load(['client', 'creator', 'items.product', 'payments.receiver', 'movements.user', 'movements.product']);
+        $order->load(['client', 'creator', 'items.product', 'items.batchAllocations.batch', 'payments.receiver', 'movements.user', 'movements.product']);
         $reversed = $order->movements->pluck('reversed_movement_id')->filter()->all();
         foreach ($order->movements as $movement) {
             $movement->setAttribute('can_reverse', $movement->type === 'return' && $movement->return_operation_id !== null
